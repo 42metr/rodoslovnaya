@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Родословное древо</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Alegreya:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#1d4a39,#0e2a20);--on:#f3f8f1;--soft:#bcd6c6;--line:#7fb097;--card:light-dark(#fff,#e9f0ea);--yel:light-dark(#ffe9a8,#f0d992);--ink:#14261e;--mut:#4b6156;--acc:#ff9d5c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--on);font:17px/1.4 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding:20px 16px 10px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between}
+h1{font:700 34px/1.05 Alegreya,Georgia,serif;margin:0 0 6px}header p{margin:0;color:var(--soft)}
+.zoom{display:flex;gap:8px}.zoom button{min-width:44px;height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:none;font-weight:700}
+#wrap{overflow-x:auto;padding:4px 16px 40px}#tree{position:relative}
+#tree svg{position:absolute;inset:0;pointer-events:none}
+#tree h2{position:absolute;top:0;margin:0;font-size:15px;font-weight:500;line-height:1.15;color:var(--soft);width:200px}
+.p,.e{position:absolute;width:200px;border-radius:8px;text-align:left}
+.p{background:var(--card);color:var(--ink);border:2px solid transparent;padding:6px 10px;line-height:1.25}
+.p.n{background:var(--yel)}.p.g{border:2px dashed var(--acc)}
+.p span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;height:19px;color:var(--mut)}
+.p b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px;height:22px}
+.e{height:44px;background:none;border:1.5px dashed var(--line);color:var(--soft);padding:0 12px}
+</style>
+<header><div><h1>Родословное древо</h1><p id="stat">Загружаю…</p></div>
+<div class="zoom"><button id="zo" aria-label="Уменьшить">−</button><button id="zi" aria-label="Увеличить">+</button><button id="zf">Всё древо</button></div></header>
+<div id="wrap"><div id="tree"></div></div>
+<style>
+dialog{width:min(480px,calc(100vw - 24px));max-height:92dvh;overflow:auto;border:0;border-radius:12px;padding:18px;background:light-dark(#fff,#18382c);color:light-dark(#14261e,#f3f8f1)}
+dialog::backdrop{background:#0009}
+dialog h3{font:700 24px/1.1 Alegreya,Georgia,serif;margin:0 0 4px}#sub{margin:0 0 12px;opacity:.8}
+form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+label{display:block;font-size:15px}label.w,.w{grid-column:1/-1}label[hidden]{display:none}
+input:not([type=checkbox]),textarea{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1px solid #7f9a8c;border-radius:8px;background:transparent}
+.ch{display:flex;gap:10px;align-items:center;min-height:44px}.ch input{width:22px;height:22px;accent-color:#c65a12}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row button,#rel button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #7f9a8c;background:none}
+.row button.ok{background:var(--acc);border-color:var(--acc);color:#14261e;font-weight:700}
+#del{margin-left:auto;color:light-dark(#a32015,#ffb3a6)}
+#rel{display:grid;gap:8px;margin-top:14px}#rel button{text-align:left}
+#err{color:light-dark(#a32015,#ffb3a6);margin:0}#err:empty{display:none}
+#toast{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;width:fit-content;max-width:calc(100% - 32px);background:#fff;color:#14261e;border-radius:8px;padding:4px 4px 4px 16px;display:flex;gap:12px;align-items:center}
+#toast[hidden]{display:none}#toast button{min-height:44px;border:0;background:none;font-weight:700;color:#a3440b;padding:0 12px}
+</style>
+<dialog id="dlg" aria-labelledby="ttl"><h3 id="ttl"></h3><p id="sub"></p>
+<form id="f" autocomplete="off">
+<label class="w" id="lrel">Кем приходится<input id="i-rel" name="rel" list="rels" placeholder="брат, сестра, отчим…"></label>
+<datalist id="rels"><option>брат<option>сестра<option>муж<option>жена<option>отчим<option>мачеха<option>сын<option>дочь<option>дядя<option>тётя</datalist>
+<label>Имя<input id="i-first" name="first"></label><label>Отчество<input id="i-patr" name="patr"></label>
+<label>Фамилия<input id="i-last" name="last"></label><label id="lmaid">Девичья фамилия<input id="i-maiden" name="maiden"></label>
+<label>Дата рождения<input id="i-born" name="born" placeholder="25.01.1964 или 1964"></label><label>Дата смерти<input id="i-died" name="died"></label>
+<label class="w">Место рождения<input id="i-place" name="place" placeholder="село, город, область"></label>
+<label class="w">Заметки<textarea id="i-note" name="note" rows="3" placeholder="Кем работал, где воевал, откуда приехала семья"></textarea></label>
+<label class="w ch"><input type="checkbox" id="i-dead" name="dead">Уже нет в живых (если дата неизвестна)</label>
+<label class="w ch"><input type="checkbox" id="i-guess" name="guess">Нужно проверить</label>
+<p id="err" class="w" role="alert"></p>
+<div class="row w"><button class="ok" id="save">Сохранить</button><button type="button" id="cancel">Закрыть</button><button type="button" id="del">Удалить</button></div>
+</form><div id="rel"></div></dialog>
+<div id="toast" role="status" hidden><span></span><button id="undo">Отменить</button></div>
+<script>
+{
+const $=i=>document.getElementById(i),F=$('f').elements,W=200,CW=232,TOP=44,FLD=['rel','first','patr','last','maiden','born','died','place','note'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let P={},ready=false,z=innerWidth<600?.7:1,cur=null,armed=false,undoFn=null,tt;
+const slot=id=>/^[an][fm]*$/.test(id),fem=id=>id==='n'||(slot(id)&&id.endsWith('m'));
+const full=p=>p?[p.first,p.patr,p.last||p.maiden].filter(Boolean).join(' ')||'Без имени':'ещё не записан';
+const others=id=>Object.keys(P).filter(k=>k.startsWith('o-')&&P[k].of===id).sort();
+const kids=()=>Object.keys(P).filter(k=>k.startsWith('k-')).sort((a,b)=>year(a)-year(b)||(a<b?-1:1));
+const year=k=>+(/\d{4}/.exec(P[k].born||'')||[9999])[0];
+const hgt=id=>P[id]?78+19*others(id).length:44;
+const role=id=>id==='a'?'папа':id==='n'?'мама':id.endsWith('f')?'отец':'мать';
+const HEAD=['Дети','Родители','Бабушки и дедушки','Прабабушки и прадедушки'];
+const head=d=>HEAD[d]||'Пра'.repeat(1)+'пра'.repeat(d-3)+'бабушки и '+'пра'.repeat(d-2)+'дедушки';
+
+function draw(){
+  const N=[],L=[];let maxD=1;
+  const lay=(id,d,y)=>{
+    const own=hgt(id)+14,up=P[id]||Object.keys(P).some(k=>slot(k)&&k.length>id.length&&k.startsWith(id));
+    let h=own,cy=y+hgt(id)/2;maxD=Math.max(maxD,d);
+    if(up){
+      const i0=N.length,A=lay(id+'f',d+1,y),B=lay(id+'m',d+1,y+A.h),sum=A.h+B.h;
+      h=Math.max(own,sum);const s=(h-sum)/2;
+      if(s)N.slice(i0).forEach(n=>n.y+=s);
+      cy=(A.cy+B.cy)/2+s;
+      cy=Math.max(cy,y+hgt(id)/2);
+      L.push([id,id+'f'],[id,id+'m']);
+    }
+    N.push({id,d,y:cy-hgt(id)/2});return{h,cy};
+  };
+  const A=lay('a',1,TOP),B=lay('n',1,TOP+A.h+20),K=kids();
+  let H=TOP+A.h+20+B.h;
+  const kh=K.reduce((s,k)=>s+hgt(k)+12,0)+44;
+  let y=Math.max(TOP,(A.cy+B.cy)/2-kh/2);
+  for(const k of K){N.push({id:k,d:0,y});L.push([k,'*']);y+=hgt(k)+12}
+  N.push({id:'+k',d:0,y});H=Math.max(H,y+50);
+  const at={};N.forEach(n=>at[n.id]=n);
+  const mid=n=>n.y+hgt(n.id)/2,ma=mid(at.a),mn=mid(at.n),c=(ma+mn)/2,xj=W+16;
+  let path=`M${CW} ${ma}H${xj}V${mn}H${CW}`;
+  for(const [p,q] of L){
+    if(q==='*'){path+=`M${W} ${mid(at[p])}H${xj}V${c}`;continue}
+    const x=at[p].d*CW+W;path+=`M${x} ${mid(at[p])}H${x+16}V${mid(at[q])}H${x+32}`;
+  }
+  const w=(maxD+1)*CW-32,foc=document.activeElement?.dataset?.id;
+  let h=`<svg width="${w}" height="${H}" aria-hidden="true"><path d="${path}" fill="none" stroke="var(--line)" stroke-width="2"/></svg>`;
+  for(let d=0;d<=maxD;d++)h+=`<h2 style="left:${d*CW}px">${head(d)}</h2>`;
+  for(const n of N.sort((a,b)=>a.d-b.d||a.y-b.y)){
+    const p=P[n.id],pos=`style="left:${n.d*CW}px;top:${n.y}px`;
+    if(!p){h+=`<button class="e" data-id="${esc(n.id)}" ${pos}">+ ${n.id==='+k'?'ребёнок':role(n.id)}</button>`;continue}
+    const sur=[p.last,p.maiden&&(p.last?`(${p.maiden})`:`урожд. ${p.maiden}`)].filter(Boolean).join(' ');
+    const dt=p.died||p.dead?`${p.born||'?'} – ${p.died||'?'}`:p.born||'дата рождения: ?';
+    h+=`<button class="p ${n.id[0]==='n'?'n':''} ${p.guess?'g':''}" data-id="${esc(n.id)}" ${pos};height:${hgt(n.id)}px"><b>${esc([p.first||'Имя: ?',p.patr].filter(Boolean).join(' '))}</b><span>${esc(sur||(n.d?'фамилия: ?':''))}</span><span>${esc(dt)}</span>${others(n.id).map(o=>`<span>${esc(P[o].rel||'родня')}: ${esc([P[o].first,P[o].last].filter(Boolean).join(' '))}</span>`).join('')}</button>`;
+  }
+  const T=$('tree');T.innerHTML=h;T.style.width=w+'px';T.style.height=H+'px';T.style.zoom=z;T.dataset.w=w;
+  if(foc)[...T.querySelectorAll('button')].find(b=>b.dataset.id===foc)?.focus({preventScroll:true});
+  const v=Object.values(P),g=v.filter(p=>p.guess).length,nb=v.filter(p=>!p.born).length;
+  $('stat').textContent=`Людей: ${v.length}. Без даты рождения: ${nb}. Проверить: ${g}. Нажмите на карточку, чтобы изменить.`;
+}
+
+function open(id,of){
+  if(id==='+k')id='k-'+Date.now().toString(36);
+  if(of)id='o-'+Date.now().toString(36);
+  const p=P[id],o=id.startsWith('o-');cur={id,of:of||p?.of};armed=false;
+  $('ttl').textContent=p?full(p):'Новый человек';
+  $('sub').textContent=o?'Родня для: '+full(P[cur.of]):id.startsWith('k-')?'Ребёнок':id.length===1?(id==='a'?'Папа':'Мама'):(id.endsWith('f')?'Отец':'Мать')+'. Ребёнок: '+full(P[id.slice(0,-1)]);
+  FLD.forEach(k=>F[k].value=p?.[k]||'');F.guess.checked=!!p?.guess;F.dead.checked=!!(p?.dead||p?.died);
+  $('lrel').hidden=!o;$('lmaid').hidden=!(o||fem(id));
+  $('del').hidden=!p;$('del').textContent='Удалить';$('err').textContent='';
+  $('rel').innerHTML=p?(o&&P[cur.of]?`<button data-o="${esc(cur.of)}">← ${esc(full(P[cur.of]))}</button>`:'')+others(id).map(k=>`<button data-o="${esc(k)}">${esc(P[k].rel||'родня')}: ${esc(full(P[k]))}</button>`).join('')+'<button data-new="1">+ муж, жена, дети, брат, сестра или другая родня</button>':'';
+  if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0;
+}
+const URL_='https://kqdngwmyqiecclzkkmbw.supabase.co',KEY='sb_publishable_11y7Ih39FWpX3rjiVsmZjw_Ol7we_FY';
+let code='';
+async function rpc(fn,a){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);
+  try{const r=await fetch(URL_+'/rest/v1/rpc/'+fn,{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify({p_code:code,...a})});
+    if(!r.ok){const e=new Error('http');e.status=r.status;e.msg=(await r.json().catch(()=>({}))).message||'';throw e}
+    return r.status===204?null:await r.json()}finally{clearTimeout(t)}
+}
+let busy=0;
+async function put(id,data){
+  if(!ready)throw 0;busy++;
+  try{const d=data&&{...Object.fromEntries(FLD.map(k=>[k,''])),guess:false,dead:false,...data};await rpc('tree_put',{p_id:id,p_data:d||null})}finally{busy--}
+}
+async function change(id,data,msg){
+  if(!data&&others(id).length){$('err').textContent='Сначала удалите родню из списка ниже.';return}
+  const old=P[id];$('err').textContent='';$('save').disabled=$('del').disabled=true;
+  try{await put(id,data);if(data)P[id]=data;else delete P[id];draw();$('dlg').close();
+    toast(msg,async()=>{try{await put(id,old);if(old)P[id]=old;else delete P[id];draw();toast('Отменено')}catch{toast('Не получилось отменить')}});
+  }catch(e){$('err').textContent=e?.msg==='bad code'?'Ссылка неполная. Попросите прислать её ещё раз.':'Не сохранилось: нет связи с хранилищем. Попробуйте ещё раз.'}
+  $('save').disabled=$('del').disabled=false;
+}
+function toast(m,fn){undoFn=fn;$('toast').firstElementChild.textContent=m;$('undo').hidden=!fn;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,8000)}
+$('f').addEventListener('submit',e=>{e.preventDefault();
+  const d={...(P[cur.id]||{})};FLD.forEach(k=>d[k]=F[k].value.trim());d.guess=F.guess.checked;d.dead=F.dead.checked||!!d.died;if(cur.of)d.of=cur.of;
+  if(!FLD.some(k=>k!=='rel'&&d[k])){$('err').textContent='Впишите хотя бы одно поле.';return}
+  change(cur.id,d,'Сохранено')});
+$('cancel').onclick=()=>$('dlg').close();
+$('del').onclick=()=>{if(!armed){armed=true;$('del').textContent='Точно удалить?';return}change(cur.id,null,'Удалено')};
+$('undo').onclick=()=>{const f=undoFn;$('toast').hidden=true;f&&f()};
+$('tree').onclick=e=>{const b=e.target.closest('button');if(b&&ready)open(b.dataset.id)};
+$('rel').onclick=e=>{const b=e.target.closest('button');if(b)b.dataset.o?open(b.dataset.o):open('',cur.id)};
+const zoom=v=>{z=Math.min(1.6,Math.max(.25,v));$('tree').style.zoom=z};
+$('zi').onclick=()=>zoom(z+.15);$('zo').onclick=()=>zoom(z-.15);
+$('zf').onclick=()=>{zoom(Math.min(1,($('wrap').clientWidth-32)/$('tree').dataset.w));$('wrap').scrollLeft=0};
+
+async function load(){
+  if(busy||!code)return;
+  try{
+    const rows=await rpc('tree_list',{});if(busy)return;
+    const n=Object.fromEntries(rows.map(r=>[r.id,r.data]));
+    if(!ready||JSON.stringify(n)!==JSON.stringify(P)){P=n;ready=true;draw()}
+  }catch(e){
+    if(e.msg==='bad code'){ready=false;$('stat').textContent='Ссылка неполная или устарела. Попросите прислать её ещё раз.'}
+    else if(!ready)$('stat').textContent='Не удалось загрузить древо. Проверьте интернет, страница попробует ещё раз.';
+  }
+}
+const start=()=>{code=location.hash.slice(1);if(!code){$('stat').textContent='Откройте страницу по полной ссылке, которую вам прислали.';return}ready=false;load()};
+addEventListener('hashchange',start);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+setInterval(()=>{if(!document.hidden)load()},20000);
+start();
+}
+</script></body></html>
