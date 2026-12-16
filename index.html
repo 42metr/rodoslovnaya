@@ -53,7 +53,7 @@ input:not([type=checkbox]),textarea{width:100%;min-height:44px;font-size:16px;pa
 <datalist id="rels"><option>брат<option>сестра<option>муж<option>жена<option>отчим<option>мачеха<option>сын<option>дочь<option>дядя<option>тётя</datalist>
 <label>Имя<input id="i-first" name="first"></label><label>Отчество<input id="i-patr" name="patr"></label>
 <label>Фамилия<input id="i-last" name="last"></label><label id="lmaid">Девичья фамилия<input id="i-maiden" name="maiden"></label>
-<label>Дата рождения<input id="i-born" name="born" placeholder="25.01.1964 или 1964"></label><label>Дата смерти<input id="i-died" name="died"></label>
+<label>Дата рождения<input id="i-born" name="born" placeholder="ДД.ММ.ГГГГ или год"></label><label>Дата смерти<input id="i-died" name="died" placeholder="ДД.ММ.ГГГГ или год"></label>
 <label class="w">Место рождения<input id="i-place" name="place" placeholder="село, город, область"></label>
 <label class="w">Заметки<textarea id="i-note" name="note" rows="3" placeholder="Кем работал, где воевал, откуда приехала семья"></textarea></label>
 <label class="w ch"><input type="checkbox" id="i-dead" name="dead">Уже нет в живых (если дата неизвестна)</label>
@@ -67,6 +67,17 @@ input:not([type=checkbox]),textarea{width:100%;min-height:44px;font-size:16px;pa
 const $=i=>document.getElementById(i),F=$('f').elements,W=200,CW=232,TOP=44,FLD=['rel','first','patr','last','maiden','born','died','place','note'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let P={},ready=false,z=innerWidth<600?.7:1,cur=null,armed=false,undoFn=null,tt;
+const norm=v=>{
+  v=String(v??'').trim().replace(/\s*(г\.?|года?)$/i,'');
+  let m,d,o,y;
+  if(m=/^(\d{4})[.\/\-\s](\d{1,2})[.\/\-\s](\d{1,2})$/.exec(v))[,y,o,d]=m;
+  else if(m=/^(\d{1,2})[.,\/\-\s]+(\d{1,2})[.,\/\-\s]+(\d{4})$/.exec(v)||/^(\d\d)(\d\d)(\d{4})$/.exec(v))[,d,o,y]=m;
+  else if(m=/^(\d{1,2})[.,\/\-\s]+(\d{4})$/.exec(v))return +m[1]>=1&&+m[1]<=12?m[1].padStart(2,'0')+'.'+m[2]:v;
+  else return v;
+  if(+o>12&&+d<=12)[d,o]=[o,d];
+  const t=new Date(Date.UTC(+y,o-1,+d));
+  return t.getUTCMonth()===o-1&&t.getUTCDate()===+d?d.padStart(2,'0')+'.'+o.padStart(2,'0')+'.'+y:v;
+};
 const slot=id=>/^[an][fm]*$/.test(id),fem=id=>id==='n'||(slot(id)&&id.endsWith('m'));
 const full=p=>p?[p.first,p.patr,p.last||p.maiden].filter(Boolean).join(' ')||'Без имени':'ещё не записан';
 const others=id=>Object.keys(P).filter(k=>k.startsWith('o-')&&P[k].of===id).sort();
@@ -112,7 +123,7 @@ function draw(){
     const p=P[n.id],pos=`style="left:${n.d*CW}px;top:${n.y}px`;
     if(!p){h+=`<button class="e" data-id="${esc(n.id)}" ${pos}">+ ${n.id==='+k'?'ребёнок':role(n.id)}</button>`;continue}
     const sur=[p.last,p.maiden&&(p.last?`(${p.maiden})`:`урожд. ${p.maiden}`)].filter(Boolean).join(' ');
-    const dt=p.died||p.dead?`${p.born||'?'} – ${p.died||'?'}`:p.born||'дата рождения: ?';
+    const dt=p.died||p.dead?`${norm(p.born)||'?'} – ${norm(p.died)||'?'}`:norm(p.born)||'дата рождения: ?';
     h+=`<button class="p ${n.id[0]==='n'?'n':''} ${p.guess?'g':''}" data-id="${esc(n.id)}" ${pos};height:${hgt(n.id)}px"><b>${esc([p.first||'Имя: ?',p.patr].filter(Boolean).join(' '))}</b><span>${esc(sur||(n.d?'фамилия: ?':''))}</span><span>${esc(dt)}</span>${others(n.id).map(o=>`<span>${esc(P[o].rel||'родня')}: ${esc([P[o].first,P[o].last].filter(Boolean).join(' '))}</span>`).join('')}</button>`;
   }
   const T=$('tree');T.innerHTML=h;T.style.width=w+'px';T.style.height=H+'px';T.style.zoom=z;T.dataset.w=w;
@@ -127,7 +138,7 @@ function open(id,of){
   const p=P[id],o=id.startsWith('o-');cur={id,of:of||p?.of};armed=false;
   $('ttl').textContent=p?full(p):'Новый человек';
   $('sub').textContent=o?'Родня для: '+full(P[cur.of]):id.startsWith('k-')?'Ребёнок':id.length===1?(id==='a'?'Папа':'Мама'):(id.endsWith('f')?'Отец':'Мать')+'. Ребёнок: '+full(P[id.slice(0,-1)]);
-  FLD.forEach(k=>F[k].value=p?.[k]||'');F.guess.checked=!!p?.guess;F.dead.checked=!!(p?.dead||p?.died);
+  FLD.forEach(k=>F[k].value=/^(born|died)$/.test(k)?norm(p?.[k]):p?.[k]||'');F.guess.checked=!!p?.guess;F.dead.checked=!!(p?.dead||p?.died);
   $('lrel').hidden=!o;$('lmaid').hidden=!(o||fem(id));
   $('del').hidden=!p;$('del').textContent='Удалить';$('err').textContent='';
   $('rel').innerHTML=p?(o&&P[cur.of]?`<button data-o="${esc(cur.of)}">← ${esc(full(P[cur.of]))}</button>`:'')+others(id).map(k=>`<button data-o="${esc(k)}">${esc(P[k].rel||'родня')}: ${esc(full(P[k]))}</button>`).join('')+'<button data-new="1">+ муж, жена, дети, брат, сестра или другая родня</button>':'';
@@ -156,9 +167,10 @@ async function change(id,data,msg){
 }
 function toast(m,fn){undoFn=fn;$('toast').firstElementChild.textContent=m;$('undo').hidden=!fn;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,8000)}
 $('f').addEventListener('submit',e=>{e.preventDefault();
-  const d={...(P[cur.id]||{})};FLD.forEach(k=>d[k]=F[k].value.trim());d.guess=F.guess.checked;d.dead=F.dead.checked||!!d.died;if(cur.of)d.of=cur.of;
+  const d={...(P[cur.id]||{})};FLD.forEach(k=>d[k]=/^(born|died)$/.test(k)?norm(F[k].value):F[k].value.trim());d.guess=F.guess.checked;d.dead=F.dead.checked||!!d.died;if(cur.of)d.of=cur.of;
   if(!FLD.some(k=>k!=='rel'&&d[k])){$('err').textContent='Впишите хотя бы одно поле.';return}
   change(cur.id,d,'Сохранено')});
+for(const k of['born','died'])F[k].addEventListener('blur',()=>F[k].value=norm(F[k].value));
 $('cancel').onclick=()=>$('dlg').close();
 $('del').onclick=()=>{if(!armed){armed=true;$('del').textContent='Точно удалить?';return}change(cur.id,null,'Удалено')};
 $('undo').onclick=()=>{const f=undoFn;$('toast').hidden=true;f&&f()};
