@@ -23,7 +23,7 @@ h1{font:700 34px/1.05 Alegreya,Georgia,serif;margin:0 0 6px}header p{margin:0;co
 #tree h2{position:absolute;top:0;margin:0;font-size:15px;font-weight:500;line-height:1.15;color:var(--soft);width:200px}
 .p,.e{position:absolute;width:200px;border-radius:8px;text-align:left}
 .p{background:var(--card);color:var(--ink);border:2px solid transparent;padding:6px 10px;line-height:1.25}
-.p.n{background:var(--yel)}.p.g{border:2px dashed var(--acc)}
+.p.n{background:var(--yel)}.p.s{background:light-dark(#d7e9de,#c3d8ca)}.p.s.n{background:light-dark(#fff5d2,#e6d9ad)}.p.g{border:2px dashed var(--acc)}
 .p span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;height:19px;color:var(--mut)}
 .p b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px;height:22px}
 .e{height:44px;background:none;border:1.5px dashed var(--line);color:var(--soft);padding:0 12px}
@@ -81,67 +81,91 @@ const norm=v=>{
 const slot=id=>/^[an][fm]*$/.test(id),fem=id=>id==='n'||(slot(id)&&id.endsWith('m'));
 const full=p=>p?[p.first,p.patr,p.last||p.maiden].filter(Boolean).join(' ')||'Без имени':'ещё не записан';
 const others=id=>Object.keys(P).filter(k=>k.startsWith('o-')&&P[k].of===id).sort();
-const kids=()=>Object.keys(P).filter(k=>k.startsWith('k-')).sort((a,b)=>year(a)-year(b)||(a<b?-1:1));
 const year=k=>+(/\d{4}/.exec(P[k].born||'')||[9999])[0];
-const hgt=id=>P[id]?78+19*others(id).length:44;
+const rl=k=>(P[k].rel||'').toLowerCase().trim();
+const isSib=k=>/^((родн|старш|младш)\S*\s+)?(брат|сестр)/.test(rl(k)),isKid=k=>/^((старш|младш)\S*\s+)?(сын|доч|реб[её]нок)/.test(rl(k)),isSp=k=>/^(муж|жена|супруг)/.test(rl(k));
+const by=(a,b)=>year(a)-year(b)||(a<b?-1:1);
+const chips=id=>others(id).filter(k=>!isSib(k)&&!isKid(k));
+const kidRel=id=>[id,...others(id).filter(isSp)].flatMap(x=>others(x).filter(isKid));
+const grow=(L,seen)=>L.flatMap(k=>seen.has(k)?[]:(seen.add(k),[k,...grow(others(k).filter(isSib),seen)]));
+const sibs=id=>grow([...others(id).filter(isSib),...(id.length>0&&slot(id)?[...kidRel(id+'f'),...kidRel(id+'m')]:[])],new Set([id])).sort(by);
+const kidsOf=id=>grow(kidRel(id),new Set([id])).sort(by);
+const roots=()=>{const k=Object.keys(P).filter(k=>k.startsWith('k-'));return grow([...k,...k.flatMap(x=>others(x).filter(isSib)),...kidRel('a'),...kidRel('n')],new Set()).sort(by)};
+const hgt=id=>P[id]?78+19*chips(id).length:44;
 const role=id=>id==='a'?'папа':id==='n'?'мама':id.endsWith('f')?'отец':'мать';
 const HEAD=['Дети','Родители','Бабушки и дедушки','Прабабушки и прадедушки'];
-const head=d=>HEAD[d]||'Пра'.repeat(1)+'пра'.repeat(d-3)+'бабушки и '+'пра'.repeat(d-2)+'дедушки';
+const head=d=>d<0?'Пра'.repeat(-d-1).toLowerCase().replace(/^п/,'П')+(d===-1?'Внуки':'внуки'):HEAD[d]||'Пра'.repeat(1)+'пра'.repeat(d-3)+'бабушки и '+'пра'.repeat(d-2)+'дедушки';
 
 function draw(){
-  const N=[],L=[];let maxD=1;
-  const lay=(id,d,y)=>{
-    const own=hgt(id)+14,up=P[id]||Object.keys(P).some(k=>slot(k)&&k.length>id.length&&k.startsWith(id));
-    let h=own,cy=y+hgt(id)/2;maxD=Math.max(maxD,d);
-    if(up){
-      const i0=N.length,A=lay(id+'f',d+1,y),B=lay(id+'m',d+1,y+A.h),sum=A.h+B.h;
-      h=Math.max(own,sum);const s=(h-sum)/2;
-      if(s)N.slice(i0).forEach(n=>n.y+=s);
-      cy=(A.cy+B.cy)/2+s;
-      cy=Math.max(cy,y+hgt(id)/2);
-      L.push([id,id+'f'],[id,id+'m']);
+  const G=14,L=[];
+  const box=(id,d,c)=>({id,d,y:0,h:hgt(id),c});
+  const mv=(S,v)=>(S.forEach(b=>b.y+=v),S);
+  // минимальный сдвиг, при котором U целиком выше V в каждой общей колонке
+  const need=(U,V)=>{const bot={};let m=-1e9;for(const b of U)bot[b.d]=Math.max(bot[b.d]??-1e9,b.y+b.h/2);
+    for(const b of V)if(b.d in bot)m=Math.max(m,bot[b.d]-b.y+b.h/2+G);return m};
+  const fam=(id,d,c)=>{
+    const S=[];let first=null,last=0;
+    for(const k of kidsOf(id)){
+      const B=fam(k,d-1,c);if(first!==null)mv(B,Math.max(last+1,need(S,B)));
+      last=B.find(b=>b.id===k).y;first??=last;S.push(...B);L.push(['kin',k,id]);
     }
-    N.push({id,d,y:cy-hgt(id)/2});return{h,cy};
+    if(S.length)mv(S,-(first+last)/2);
+    return[...S,box(id,d,c)];
   };
-  const A=lay('a',1,TOP),B=lay('n',1,TOP+A.h+20),K=kids();
-  let H=TOP+A.h+20+B.h;
-  const kh=K.reduce((s,k)=>s+hgt(k)+12,0)+44;
-  let y=Math.max(TOP,(A.cy+B.cy)/2-kh/2);
-  for(const k of K){N.push({id:k,d:0,y});L.push([k,'*']);y+=hgt(k)+12}
-  N.push({id:'+k',d:0,y});H=Math.max(H,y+50);
-  const at={};N.forEach(n=>at[n.id]=n);
-  const mid=n=>n.y+hgt(n.id)/2,ma=mid(at.a),mn=mid(at.n),c=(ma+mn)/2,xj=W+16;
-  let path=`M${CW} ${ma}H${xj}V${mn}H${CW}`;
-  for(const [p,q] of L){
-    if(q==='*'){path+=`M${W} ${mid(at[p])}H${xj}V${c}`;continue}
-    const x=at[p].d*CW+W;path+=`M${x} ${mid(at[p])}H${x+16}V${mid(at[q])}H${x+32}`;
+  const between=(A,M,B)=>{const h=Math.max(need(A,M),need(M,B),need(A,B)/2);return[...mv(A,-h),...M,...mv(B,h)]};
+  const lay=(id,d)=>{
+    const c=id[0]==='n'?'n':'',up=P[id]||Object.keys(P).some(k=>slot(k)&&k.length>id.length&&k.startsWith(id));
+    let M=[box(id,d,c)];const above=id==='a'||id.endsWith('f'),sb=sibs(id);
+    for(const k of above?[...sb].reverse():sb){
+      const B=fam(k,d,c+' s');mv(B,above?-need(B,M):need(M,B));M.push(...B);L.push(['sib',k,id]);
+    }
+    if(!up)return M;
+    L.push(['up',id,id+'f'],['up',id,id+'m']);
+    return between(lay(id+'f',d+1),M,lay(id+'m',d+1));
+  };
+  const K=[];
+  for(const k of roots()){const B=fam(k,0,'');if(K.length)mv(B,need(K,B));K.push(...B);L.push(['kid',k])}
+  const plus=[box('+k',0,'')];if(K.length)mv(plus,need(K,plus));K.push(...plus);
+  const ys=K.filter(b=>b.d===0).map(b=>b.y);mv(K,-(Math.min(...ys)+Math.max(...ys))/2);
+  const N=between(lay('a',1),K,lay('n',1));
+  const top=Math.min(...N.map(b=>b.y-b.h/2));mv(N,TOP-top);
+  const H=Math.max(...N.map(b=>b.y+b.h/2))+8,minD=Math.min(...N.map(b=>b.d)),maxD=Math.max(...N.map(b=>b.d));
+  const at={};N.forEach(b=>at[b.id]=b);
+  const X=d=>(d-minD)*CW,xj=X(0)+W+16,ma=at.a.y,mn=at.n.y;
+  let path=`M${X(1)} ${ma}H${xj}V${mn}H${X(1)}`,kin='';
+  for(const[t,p,q]of L){
+    const a=at[p],x=X(a.d)+W,b=at[q];
+    if(t==='kid')path+=`M${x} ${a.y}H${xj}V${(ma+mn)/2}`;
+    else if(t==='up')path+=`M${x} ${a.y}H${x+21}V${b.y}H${x+32}`;
+    else if(t==='sib')path+=`M${x} ${a.y}H${x+21}V${b.y}`;
+    else kin+=`M${x} ${a.y}H${x+9}V${b.y}H${x+32}`;
   }
-  const w=(maxD+1)*CW-32,foc=document.activeElement?.dataset?.id;
-  let h=`<svg width="${w}" height="${H}" aria-hidden="true"><path d="${path}" fill="none" stroke="var(--line)" stroke-width="2"/></svg>`;
-  for(let d=0;d<=maxD;d++)h+=`<h2 style="left:${d*CW}px">${head(d)}</h2>`;
+  const w=(maxD-minD+1)*CW-32,foc=document.activeElement?.dataset?.id;
+  let h=`<svg width="${w}" height="${H}" aria-hidden="true"><path d="${path}" fill="none" stroke="var(--line)" stroke-width="2"/><path d="${kin}" fill="none" stroke="var(--acc)" stroke-width="2"/></svg>`;
+  for(let d=minD;d<=maxD;d++)h+=`<h2 style="left:${X(d)}px">${head(d)}</h2>`;
   for(const n of N.sort((a,b)=>a.d-b.d||a.y-b.y)){
-    const p=P[n.id],pos=`style="left:${n.d*CW}px;top:${n.y}px`;
+    const p=P[n.id],pos=`style="left:${X(n.d)}px;top:${n.y-n.h/2}px`;
     if(!p){h+=`<button class="e" data-id="${esc(n.id)}" ${pos}">+ ${n.id==='+k'?'ребёнок':role(n.id)}</button>`;continue}
     const sur=[p.last,p.maiden&&(p.last?`(${p.maiden})`:`урожд. ${p.maiden}`)].filter(Boolean).join(' ');
     const dt=p.died||p.dead?`${norm(p.born)||'?'} – ${norm(p.died)||'?'}`:norm(p.born)||'дата рождения: ?';
-    h+=`<button class="p ${n.id[0]==='n'?'n':''} ${p.guess?'g':''}" data-id="${esc(n.id)}" ${pos};height:${hgt(n.id)}px"><b>${esc([p.first||'Имя: ?',p.patr].filter(Boolean).join(' '))}</b><span>${esc(sur||(n.d?'фамилия: ?':''))}</span><span>${esc(dt)}</span>${others(n.id).map(o=>`<span>${esc(P[o].rel||'родня')}: ${esc([P[o].first,P[o].last].filter(Boolean).join(' '))}</span>`).join('')}</button>`;
+    h+=`<button class="p ${n.c} ${p.guess?'g':''}" data-id="${esc(n.id)}" ${pos};height:${n.h}px"><b>${esc([p.first||'Имя: ?',p.patr].filter(Boolean).join(' '))}</b><span>${esc(sur||(n.d?'фамилия: ?':''))}</span><span>${esc(dt)}</span>${chips(n.id).map(o=>`<span>${esc(P[o].rel||'родня')}: ${esc([P[o].first,P[o].last].filter(Boolean).join(' '))}</span>`).join('')}</button>`;
   }
-  const T=$('tree');T.innerHTML=h;T.style.width=w+'px';T.style.height=H+'px';T.style.zoom=z;T.dataset.w=w;
+  const T=$('tree');T.innerHTML=h;T.style.width=w+'px';T.style.height=H+'px';T.style.zoom=z;T.dataset.w=w;T.dataset.x=X(0);
   if(foc)[...T.querySelectorAll('button')].find(b=>b.dataset.id===foc)?.focus({preventScroll:true});
   const v=Object.values(P),g=v.filter(p=>p.guess).length,nb=v.filter(p=>!p.born).length;
   $('stat').textContent=`Людей: ${v.length}. Без даты рождения: ${nb}. Проверить: ${g}. Нажмите на карточку, чтобы изменить.`;
 }
 
-function open(id,of){
+function open(id,of,rel){
   if(id==='+k')id='k-'+Date.now().toString(36);
   if(of)id='o-'+Date.now().toString(36);
   const p=P[id],o=id.startsWith('o-');cur={id,of:of||p?.of};armed=false;
   $('ttl').textContent=p?full(p):'Новый человек';
   $('sub').textContent=o?'Родня для: '+full(P[cur.of]):id.startsWith('k-')?'Ребёнок':id.length===1?(id==='a'?'Папа':'Мама'):(id.endsWith('f')?'Отец':'Мать')+'. Ребёнок: '+full(P[id.slice(0,-1)]);
-  FLD.forEach(k=>F[k].value=/^(born|died)$/.test(k)?norm(p?.[k]):p?.[k]||'');F.guess.checked=!!p?.guess;F.dead.checked=!!(p?.dead||p?.died);
+  FLD.forEach(k=>F[k].value=/^(born|died)$/.test(k)?norm(p?.[k]):p?.[k]||'');if(rel)F.rel.value=rel;F.guess.checked=!!p?.guess;F.dead.checked=!!(p?.dead||p?.died);
   $('lrel').hidden=!o;$('lmaid').hidden=!(o||fem(id));
   $('del').hidden=!p;$('del').textContent='Удалить';$('err').textContent='';
-  $('rel').innerHTML=p?(o&&P[cur.of]?`<button data-o="${esc(cur.of)}">← ${esc(full(P[cur.of]))}</button>`:'')+others(id).map(k=>`<button data-o="${esc(k)}">${esc(P[k].rel||'родня')}: ${esc(full(P[k]))}</button>`).join('')+'<button data-new="1">+ муж, жена, дети, брат, сестра или другая родня</button>':'';
+  $('rel').innerHTML=p?(o&&P[cur.of]?`<button data-o="${esc(cur.of)}">← ${esc(full(P[cur.of]))}</button>`:'')+others(id).map(k=>`<button data-o="${esc(k)}">${esc(P[k].rel||'родня')}: ${esc(full(P[k]))}</button>`).join('')+'<div class="row">'+['брат','сестра','сын','дочь','муж','жена'].map(x=>`<button data-new="${x}">+ ${x}</button>`).join('')+'<button data-new="">+ другая родня</button></div>':'';
   if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0;
 }
 const URL_='https://kqdngwmyqiecclzkkmbw.supabase.co',KEY='sb_publishable_11y7Ih39FWpX3rjiVsmZjw_Ol7we_FY';
@@ -175,7 +199,7 @@ $('cancel').onclick=()=>$('dlg').close();
 $('del').onclick=()=>{if(!armed){armed=true;$('del').textContent='Точно удалить?';return}change(cur.id,null,'Удалено')};
 $('undo').onclick=()=>{const f=undoFn;$('toast').hidden=true;f&&f()};
 $('tree').onclick=e=>{const b=e.target.closest('button');if(b&&ready)open(b.dataset.id)};
-$('rel').onclick=e=>{const b=e.target.closest('button');if(b)b.dataset.o?open(b.dataset.o):open('',cur.id)};
+$('rel').onclick=e=>{const b=e.target.closest('button');if(b)b.dataset.o?open(b.dataset.o):open('',cur.id,b.dataset.new)};
 const zoom=v=>{z=Math.min(1.6,Math.max(.25,v));$('tree').style.zoom=z};
 $('zi').onclick=()=>zoom(z+.15);$('zo').onclick=()=>zoom(z-.15);
 $('zf').onclick=()=>{zoom(Math.min(1,($('wrap').clientWidth-32)/$('tree').dataset.w));$('wrap').scrollLeft=0};
